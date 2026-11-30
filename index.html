@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PERÍODO DE APOYO Y ACOMPAÑAMIENTO 2026/27 - CEE</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter y Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- SheetJS para leer archivos Excel (.xlsx / .xls) con múltiples pestañas -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.__cloudBridge = null;
+    (async function initInstitutionalCloud() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'paa-cee-2026-27';
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        const user = auth.currentUser;
+        if (!user) return;
+
+        const recordsCol = collection(db, 'artifacts', appId, 'public', 'data', 'paa_records');
+        const metaDoc = doc(db, 'artifacts', appId, 'public', 'data', 'paa_meta', 'config');
+        const rostersDoc = doc(db, 'artifacts', appId, 'public', 'data', 'paa_meta', 'rosters');
+
+        window.__cloudBridge = {
+          ready: true,
+          async saveRecord(record) {
+            if (!auth.currentUser || !record || !record.id) return;
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'paa_records', record.id), record);
+          },
+          async deleteRecord(recordId) {
+            if (!auth.currentUser || !recordId) return;
+            const { deleteDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'paa_records', recordId));
+          },
+          async saveMeta(planes, fechasClases) {
+            if (!auth.currentUser) return;
+            await setDoc(metaDoc, { planes: planes || {}, fechasClases: fechasClases || {}, updatedAt: Date.now() }, { merge: true });
+          },
+          async saveRosters(rosters, docentesEmails) {
+            if (!auth.currentUser) return;
+            await setDoc(rostersDoc, { rosters: rosters || {}, docentesEmails: docentesEmails || {}, updatedAt: Date.now() }, { merge: true });
+          }
+        };
+
+        onSnapshot(recordsCol, (snap) => {
+          const liveRecords = [];
+          snap.forEach((d) => liveRecords.push(d.data()));
+          if (typeof window.onCloudRecordsSnapshot === 'function') {
+            window.onCloudRecordsSnapshot(liveRecords);
+          }
+        }, (err) => {
+          if (typeof window.updateCloudSyncBadge === 'function') window.updateCloudSyncBadge('error');
+        });
+
+        onSnapshot(metaDoc, (snap) => {
+          if (snap.exists() && typeof window.onCloudMetaSnapshot === 'function') {
+            window.onCloudMetaSnapshot(snap.data());
+          }
+        }, () => {});
+
+        onSnapshot(rostersDoc, (snap) => {
+          if (snap.exists() && typeof window.onCloudRostersSnapshot === 'function') {
+            window.onCloudRostersSnapshot(snap.data());
+          }
+        }, () => {});
+
+        if (typeof window.onCloudBridgeReady === 'function') {
+          window.onCloudBridgeReady();
+        }
+      } catch (e) {
+        if (typeof window.updateCloudSyncBadge === 'function') window.updateCloudSyncBadge('error');
+      }
+    })();
+  </script>
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+              display: ['Plus Jakarta Sans', 'sans-serif'],
+            },
+            colors: {
+              brand: {
+                50: '#effaf9',
+                100: '#d7f2f0',
+                200: '#b3e5e2',
+                400: '#5bc4bf',
+                500: '#39aea9',
+                600: '#2b938e',
+                700: '#227572',
+                800: '#1b5c5a',
+                900: '#0f2928',
+              },
+              ceeGold: {
+                400: '#fde047',
+                500: '#facc15',
+              }
+            }
+          }
+        }
+      };
+    }
+  </script>
+  <style>
+    @page {
+      size: landscape;
+      margin: 10mm;
+    }
+    @media print {
+      html, body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 10px !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      header, nav, .no-print, #access-gate-screen, #toast-container,
+      #backup-modal, #login-email-modal, #add-student-modal,
+      section.hidden {
+        display: none !important;
+      }
+      main {
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+      }
+      .print-only {
+        display: block !important;
+      }
+      .print-container {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow: visible !important;
+      }
+      .min-w-[820px] {
+        min-width: 0 !important;
+        width: 100% !important;
+      }
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      table {
+        width: 100% !important;
+        table-layout: auto !important;
+        page-break-inside: auto;
+      }
+      tr {
+        page-break-inside: avoid;
+        page-break-after: auto;
+      }
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Barra de Notificaciones Toast -->
+  <div id="toast-container" class="no-print fixed bottom-20 md:bottom-6 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Pantalla de Ingreso Institucional Obligatorio (Correo + Código 983) -->
+  <div id="access-gate-screen" class="no-print fixed inset-0 z-50 bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl w-full max-w-md mx-auto shadow-2xl border border-brand-200/40 overflow-hidden my-auto">
+      <!-- Cabecera con Escudo CEE -->
+      <div class="bg-brand-500 px-5 pt-6 pb-5 text-center relative border-b-4 border-ceeGold-400">
+        <div class="w-20 h-24 sm:w-24 sm:h-28 mx-auto mb-3 drop-shadow-md flex items-center justify-center">
+          <svg viewBox="0 0 180 215" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 10 H168 V145 C168 182 90 205 90 205 C90 205 12 182 12 145 Z" fill="#39AEA9"/>
+            <path d="M20 18 H160 V142 C160 173 90 194 90 194 C90 194 20 173 20 142 Z" fill="none" stroke="#0F2928" stroke-width="4.5"/>
+            <line x1="32" y1="40" x2="54" y2="40" stroke="#0F2928" stroke-width="3"/>
+            <text x="90" y="46" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="18" fill="#0F2928">Colegio</text>
+            <line x1="126" y1="40" x2="148" y2="40" stroke="#0F2928" stroke-width="3"/>
+            <text x="90" y="72" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="21" fill="#0F2928">E. Echeverria</text>
+            <line x1="30" y1="83" x2="150" y2="83" stroke="#0F2928" stroke-width="3"/>
+            <path d="M56 135 A34 34 0 0 1 124 135 Z" fill="#FDE047"/>
+            <path d="M44 133 Q67 127 90 135 Q113 127 136 133 L136 156 Q113 150 90 158 Q67 150 44 156 Z" fill="#F1F5F9"/>
+            <path d="M40 136 L44 136 L44 156 L90 158 L136 156 L136 136 L140 136 L140 161 L98 161 L96 165 L84 165 L82 161 L40 161 Z" fill="#334155"/>
+            <line x1="54" y1="142" x2="80" y2="144" stroke="#94A3B8" stroke-width="2"/>
+            <line x1="54" y1="148" x2="80" y2="150" stroke="#94A3B8" stroke-width="2"/>
+            <line x1="100" y1="144" x2="126" y2="142" stroke="#94A3B8" stroke-width="2"/>
+            <line x1="100" y1="150" x2="126" y2="148" stroke="#94A3B8" stroke-width="2"/>
+            <path d="M62 155 Q36 130 56 96" fill="none" stroke="#0F766E" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="47" cy="143" rx="6" ry="2.5" transform="rotate(-35 47 143)" fill="#0F766E"/>
+            <ellipse cx="42" cy="129" rx="6" ry="2.5" transform="rotate(-55 42 129)" fill="#0F766E"/>
+            <ellipse cx="44" cy="114" rx="6" ry="2.5" transform="rotate(-75 44 114)" fill="#0F766E"/>
+            <ellipse cx="52" cy="101" rx="6" ry="2.5" transform="rotate(-45 52 101)" fill="#0F766E"/>
+            <circle cx="66" cy="179" r="2" fill="#0F2928"/>
+            <text x="90" y="184" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="14" fill="#0F2928">1942</text>
+            <circle cx="114" cy="179" r="2" fill="#0F2928"/>
+          </svg>
+        </div>
+        <span class="inline-block px-3 py-0.5 rounded-full bg-brand-900/90 text-ceeGold-400 text-[10px] font-bold uppercase tracking-widest mb-1.5">
+          Colegio E. Echeverría
+        </span>
+        <h1 class="font-display font-extrabold text-brand-900 text-sm sm:text-lg leading-snug uppercase">
+          PERÍODO DE APOYO Y ACOMPAÑAMIENTO 2026/27 - CEE
+        </h1>
+      </div>
+
+      <!-- Formulario de Acceso -->
+      <form onsubmit="event.preventDefault(); submitGateLogin();" class="p-5 sm:p-6 space-y-4">
+        <div>
+          <label for="gate-email-input" class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+            Correo Institucional
+          </label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-brand-600 pointer-events-none">
+              <i class="fa-solid fa-envelope"></i>
+            </span>
+            <input type="email" id="gate-email-input" required placeholder="apellido@vaneduc.edu.ar"
+              class="w-full rounded-xl border border-slate-300 pl-10 pr-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none">
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1">Se admiten cuentas <strong>@vaneduc.edu.ar</strong> y <strong>@uai.edu.ar</strong></p>
+        </div>
+
+        <div>
+          <label for="gate-code-input" class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+            Código de Acceso
+          </label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-brand-600 pointer-events-none">
+              <i class="fa-solid fa-key"></i>
+            </span>
+            <input type="password" inputmode="numeric" id="gate-code-input" required placeholder="Ingresá el código institucional"
+              class="w-full rounded-xl border border-slate-300 pl-10 pr-3.5 py-2.5 text-sm font-bold tracking-widest text-slate-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none">
+          </div>
+        </div>
+
+        <button type="submit" class="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-display font-bold text-sm shadow-md transition cursor-pointer flex items-center justify-center gap-2">
+          <span>Ingresar al Sistema</span>
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Encabezado Institucional -->
+  <header class="no-print bg-brand-900 text-white border-b-4 border-ceeGold-400 sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16 gap-3">
+        <!-- Logo y Título -->
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-11 rounded-xl bg-brand-500 p-1 flex items-center justify-center shrink-0 shadow-sm border border-brand-400/50">
+            <svg viewBox="0 0 180 215" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 10 H168 V145 C168 182 90 205 90 205 C90 205 12 182 12 145 Z" fill="#39AEA9"/>
+              <path d="M20 18 H160 V142 C160 173 90 194 90 194 C90 194 20 173 20 142 Z" fill="none" stroke="#0F2928" stroke-width="6"/>
+              <path d="M56 135 A34 34 0 0 1 124 135 Z" fill="#FDE047"/>
+              <path d="M44 133 Q67 127 90 135 Q113 127 136 133 L136 156 Q113 150 90 158 Q67 150 44 156 Z" fill="#F1F5F9"/>
+              <path d="M40 136 L44 136 L44 156 L90 158 L136 156 L136 136 L140 136 L140 161 L98 161 L96 165 L84 165 L82 161 L40 161 Z" fill="#334155"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="font-display font-bold text-white text-xs sm:text-base truncate tracking-tight">PERÍODO DE APOYO Y ACOMPAÑAMIENTO 2026/27 - CEE</h1>
+            </div>
+            <p class="text-[11px] text-brand-200 truncate">Colegio E. Echeverría · Diciembre / Febrero</p>
+          </div>
+        </div>
+
+        <!-- Selector Rápido de Rol / Docente y Sincronización -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div id="header-teacher-filter-box" class="hidden md:flex items-center gap-2 bg-brand-800 px-3 py-1.5 rounded-xl border border-brand-700">
+            <i class="fa-solid fa-envelope-circle-check text-ceeGold-400 text-xs"></i>
+            <label for="global-teacher-select" class="text-xs font-medium text-brand-200">Vista:</label>
+            <select id="global-teacher-select" onchange="onGlobalDocenteChange()" class="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer max-w-[210px] truncate">
+              <option value="ALL" class="text-slate-900">Todos los docentes</option>
+            </select>
+          </div>
+
+          <button onclick="openLoginModal()" class="inline-flex items-center gap-1.5 bg-brand-800 hover:bg-brand-700 text-white text-xs font-semibold px-3 py-2 rounded-xl border border-brand-600 transition cursor-pointer" title="Cambiar usuario o cerrar sesión">
+            <i class="fa-solid fa-user-shield text-ceeGold-400"></i>
+            <span id="header-user-badge" class="hidden sm:inline">Ingresar</span>
+            <span id="header-role-pill" class="hidden lg:inline px-1.5 py-0.5 rounded bg-brand-500 text-brand-900 text-[10px] font-extrabold uppercase"></span>
+          </button>
+
+          <!-- Selector Dual exclusivo para Dirección (Bettiga, Cociglio, Soria): Modo Dirección vs Modo Docente -->
+          <div id="direccion-dual-mode-switch" class="hidden inline-flex items-center bg-brand-800 p-1 rounded-xl border border-ceeGold-400/50">
+            <button type="button" id="btn-dual-DIRECCION" onclick="switchDireccionMode('DIRECCION')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-ceeGold-400 text-brand-900 shadow-xs transition cursor-pointer">
+              Dirección
+            </button>
+            <button type="button" id="btn-dual-DOCENTE" onclick="switchDireccionMode('DOCENTE')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-brand-200 hover:text-white transition cursor-pointer">
+              Docente
+            </button>
+          </div>
+
+          <button type="button" id="header-add-course-btn" onclick="openAddStudentModal()" class="hidden inline-flex items-center gap-1.5 bg-brand-500 hover:bg-brand-400 text-brand-900 text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 rounded-xl shadow-xs transition cursor-pointer">
+            <i class="fa-solid fa-folder-plus"></i>
+            <span class="hidden sm:inline">+ Agregar Curso</span>
+          </button>
+
+          <button onclick="openBackupModal()" class="inline-flex items-center gap-1.5 bg-brand-800 hover:bg-brand-700 text-brand-100 text-xs font-semibold px-2.5 py-2 rounded-xl border border-brand-600 transition cursor-pointer" title="Respaldar o restaurar todos los datos cargados">
+            <i id="cloud-sync-icon" class="fa-solid fa-cloud-check text-emerald-400"></i>
+            <span id="cloud-sync-label" class="hidden xl:inline">Nube Activa</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navegación Desktop -->
+      <nav class="hidden md:flex gap-1 -mb-px pt-1" aria-label="Tabs">
+        <button onclick="switchTab('carga')" id="tab-btn-carga" class="tab-btn active-tab flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-ceeGold-400 text-ceeGold-400 transition cursor-pointer">
+          <i class="fa-solid fa-folder-open"></i>
+          Cursos
+        </button>
+        <button onclick="switchTab('planilla')" id="tab-btn-planilla" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-brand-200 hover:text-white hover:border-brand-400 transition cursor-pointer">
+          <i class="fa-solid fa-table-cells"></i>
+          Planilla
+        </button>
+        <button onclick="switchTab('estadisticas')" id="tab-btn-estadisticas" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-brand-200 hover:text-white hover:border-brand-400 transition cursor-pointer">
+          <i class="fa-solid fa-chart-pie"></i>
+          Estadísticas
+        </button>
+        <button onclick="switchTab('aviso')" id="tab-btn-aviso" class="tab-btn flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-brand-200 hover:text-white hover:border-brand-400 transition cursor-pointer">
+          <i class="fa-solid fa-bell"></i>
+          Dar Aviso
+        </button>
+        <button onclick="switchTab('alumno')" id="tab-btn-alumno" class="tab-btn hidden flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-brand-200 hover:text-white hover:border-brand-400 transition cursor-pointer">
+          <i class="fa-solid fa-id-card-clip"></i>
+          Legajo
+        </button>
+        <button onclick="switchTab('sync')" id="tab-btn-sync" class="tab-btn hidden flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-brand-200 hover:text-white hover:border-brand-400 transition cursor-pointer">
+          <i class="fa-solid fa-users-gear"></i>
+          Nómina
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 md:pb-10">
+
+    <!-- ==================== VISTA 1: CARGA RÁPIDA (MOBILE FIRST) ==================== -->
+    <section id="view-carga" class="space-y-4">
+      <!-- Barra de "MIS CURSOS" del Docente -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-brand-50 text-brand-700 border border-brand-200 flex items-center justify-center text-sm">
+              <i class="fa-solid fa-folder-tree"></i>
+            </span>
+            <div>
+              <h2 class="font-display font-bold text-slate-900 text-sm sm:text-base" id="mis-comisiones-title">MIS CURSOS</h2>
+              <p class="text-xs text-slate-500" id="mis-comisiones-subtitle">Agregá los cursos y materias que tenés a cargo en este período o seleccioná uno para comenzar</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-delete-current-course" onclick="requestDeleteCurrentCourse()" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition cursor-pointer" title="Eliminar este curso/espacio si fue agregado por error">
+              <i class="fa-solid fa-trash-can"></i>
+              <span class="hidden sm:inline">Eliminar Curso</span>
+            </button>
+            <button type="button" onclick="openAddStudentModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer">
+              <i class="fa-solid fa-folder-plus"></i>
+              <span>+ Agregar Curso</span>
+            </button>
+          </div>
+        </div>
+        <!-- Confirmación segura para eliminar curso -->
+        <div id="confirm-delete-course-banner" class="hidden bg-rose-50 border border-rose-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs text-rose-900 font-medium">
+            <i class="fa-solid fa-triangle-exclamation text-rose-600 mr-1.5"></i>
+            <span id="confirm-delete-course-text">¿Eliminar este curso de tu lista?</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="cancelDeleteCurrentCourse()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">Cancelar</button>
+            <button type="button" onclick="confirmDeleteCurrentCourse()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">Sí, eliminar curso</button>
+          </div>
+        </div>
+        <div id="mis-comisiones-pills" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1"></div>
+        <!-- Barra de Equipo Docente Compartido (Laboratorios / Co-docencia) -->
+        <div id="equipo-docente-bar" class="hidden pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5" id="equipo-docente-badges"></div>
+          <div class="flex items-center gap-1.5">
+            <select id="add-codocente-select" class="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-brand-500 focus:outline-none"></select>
+            <button type="button" onclick="addCoDocenteToCurrentSpace()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition cursor-pointer">
+              <i class="fa-solid fa-user-group"></i>
+              <span>+ Sumar Colega</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Espacio de Trabajo del Curso Seleccionado -->
+      <div id="active-course-workspace" class="hidden space-y-4">
+        <!-- Filtros de Contexto -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Docente</label>
+              <select id="filter-docente" onchange="onFilterChange('docente')" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 focus:border-brand-500 focus:bg-white focus:outline-none"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Curso / División</label>
+              <select id="filter-curso" onchange="onFilterChange('curso')" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 focus:border-brand-500 focus:bg-white focus:outline-none"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Espacio / Laboratorio</label>
+              <select id="filter-espacio" onchange="onFilterChange('espacio')" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 focus:border-brand-500 focus:bg-white focus:outline-none"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Instancia</label>
+              <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button type="button" onclick="setInstancia('DIC')" id="btn-inst-DIC" class="py-1.5 text-xs font-bold rounded-lg bg-white text-brand-700 shadow-xs transition cursor-pointer">Diciembre</button>
+                <button type="button" onclick="setInstancia('FEB')" id="btn-inst-FEB" class="py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Febrero</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Flujo guiado en 3 pasos dentro del curso -->
+          <div class="pt-3 border-t border-slate-100">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button type="button" id="step-btn-1-planes" onclick="setCursoSubView('planes')"
+                class="flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-2xl text-xs font-bold border-2 transition cursor-pointer text-left bg-brand-600 text-white border-brand-600 shadow-md">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span id="step-badge-1" class="w-7 h-7 rounded-xl bg-white text-brand-700 flex items-center justify-center font-extrabold shrink-0">1</span>
+                  <div class="min-w-0">
+                    <div class="truncate">Planes / Contenidos</div>
+                    <div id="step-sub-1" class="text-[10px] text-brand-100 font-medium truncate">Paso actual · Ítems 1 a 4</div>
+                  </div>
+                </div>
+                <span id="step-pill-1" class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-white/20 text-white shrink-0">Activo</span>
+              </button>
+              <button type="button" id="step-btn-2-fechas" onclick="setCursoSubView('fechas')"
+                class="flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-2xl text-xs font-bold border-2 transition cursor-pointer text-left bg-slate-50 text-slate-500 border-slate-200 hover:border-brand-300">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span id="step-badge-2" class="w-7 h-7 rounded-xl bg-slate-200 text-slate-600 flex items-center justify-center font-extrabold shrink-0">2</span>
+                  <div class="min-w-0">
+                    <div class="truncate">Fechas de Clases</div>
+                    <div id="step-sub-2" class="text-[10px] text-slate-400 font-medium truncate">Cronograma Dic / Feb</div>
+                  </div>
+                </div>
+                <span id="step-pill-2" class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-slate-200/80 text-slate-500 shrink-0">Pendiente</span>
+              </button>
+              <button type="button" id="step-btn-3-estudiantes" onclick="setCursoSubView('estudiantes')"
+                class="flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-2xl text-xs font-bold border-2 transition cursor-pointer text-left bg-slate-50 text-slate-500 border-slate-200 hover:border-brand-300">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span id="step-badge-3" class="w-7 h-7 rounded-xl bg-slate-200 text-slate-600 flex items-center justify-center font-extrabold shrink-0">3</span>
+                  <div class="min-w-0">
+                    <div class="truncate">Estudiantes y Recorrido</div>
+                    <div id="step-sub-3" class="text-[10px] text-slate-400 font-medium truncate">Adeuda, asistencia y cierres</div>
+                  </div>
+                </div>
+                <span id="step-pill-3" class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-slate-200/80 text-slate-500 shrink-0">Pendiente</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PASO 1: PANEL DE PLANES / CONTENIDOS -->
+        <div id="planes-panel" class="hidden bg-white rounded-2xl p-4 sm:p-5 border-2 border-brand-500/30 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <span class="inline-block px-2 py-0.5 rounded-md bg-brand-100 text-brand-800 text-[10px] font-extrabold uppercase tracking-wider mb-1">Paso 1 de 3</span>
+              <h3 class="font-display font-bold text-slate-900 text-sm sm:text-base">
+                Planes y Contenidos de Referencia · <span id="planes-space-title" class="text-brand-700"></span>
+              </h3>
+              <p class="text-xs text-slate-500">Cargá los ítems numerados (1, 2, 3...) de cada Plan para luego seleccionarlos en cada estudiante.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div id="copy-planes-bar" class="hidden flex items-center gap-1.5 bg-brand-50 border border-brand-200 rounded-xl px-2.5 py-1.5">
+                <select id="copy-planes-source-select" class="bg-transparent text-xs font-bold text-brand-900 focus:outline-none max-w-[200px] truncate"></select>
+                <button type="button" onclick="copyPlanesFromSelectedSource()" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold cursor-pointer">
+                  Copiar acá
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="planes-inputs-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          <div class="pt-3 border-t border-slate-100 flex justify-end">
+            <button type="button" onclick="setCursoSubView('fechas', true)" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-extrabold shadow-md transition cursor-pointer">
+              <span>Listo · Continuar al Paso 2: Fechas</span>
+              <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- PASO 2: PANEL DE FECHAS DE CLASES -->
+        <div id="fechas-panel" class="hidden bg-white rounded-2xl p-4 sm:p-5 border-2 border-brand-500/30 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <span class="inline-block px-2 py-0.5 rounded-md bg-brand-100 text-brand-800 text-[10px] font-extrabold uppercase tracking-wider mb-1">Paso 2 de 3</span>
+              <h3 class="font-display font-bold text-slate-900 text-sm sm:text-base">
+                Cronograma de Fechas · <span id="fechas-space-title" class="text-brand-700"></span>
+              </h3>
+              <p class="text-xs text-slate-500">Indicá las fechas de las clases de Diciembre y Febrero para que aparezcan en el recorrido y en la planilla oficial.</p>
+            </div>
+          </div>
+          <div id="fechas-grid-container" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+          <div class="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row items-center justify-between gap-2">
+            <button type="button" onclick="setCursoSubView('planes', true)" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+              <i class="fa-solid fa-arrow-left"></i>
+              <span>Volver a Planes</span>
+            </button>
+            <button type="button" onclick="setCursoSubView('estudiantes', true)" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-extrabold shadow-md transition cursor-pointer">
+              <span>Listo · Continuar al Paso 3: Estudiantes</span>
+              <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- PASO 3: ESTUDIANTES Y RECORRIDO -->
+        <div id="estudiantes-subview" class="space-y-3">
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div id="clase-pills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+            <div class="flex items-center gap-2 bg-brand-50/80 border border-brand-200 rounded-xl px-3 py-1.5">
+              <i class="fa-regular fa-calendar text-brand-700 text-xs"></i>
+              <label for="clase-fecha-input" id="clase-fecha-label" class="text-xs font-bold text-brand-900">Fecha Clase 1:</label>
+              <input type="date" id="clase-fecha-input" onchange="updateClaseFecha(this.value)" class="bg-white rounded-lg border border-brand-200 px-2 py-1 text-xs font-semibold text-slate-800 focus:border-brand-500 focus:outline-none cursor-pointer">
+              <button type="button" onclick="updateClaseFecha('')" title="Borrar fecha" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="carga-counter-badge" class="px-2.5 py-1 rounded-lg bg-brand-100 text-brand-800 text-xs font-extrabold shrink-0">0 alumnos</span>
+              <span id="carga-session-title" class="text-xs font-bold text-slate-700 truncate"></span>
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+              <input type="text" id="search-carga-input" oninput="renderCargaView()" placeholder="Buscar alumno..." class="flex-1 sm:w-48 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-brand-500 focus:outline-none">
+              <button type="button" onclick="markAllPresent()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition cursor-pointer">
+                <i class="fa-solid fa-check-double"></i>
+                <span>Todos Presentes</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="students-cards-container" class="space-y-2.5"></div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5">
+            <p class="text-xs text-slate-600 font-medium text-center sm:text-left">¿Terminaste de cargar los estudiantes de este curso?</p>
+            <button type="button" onclick="switchTab('planilla')" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-extrabold shadow-md transition cursor-pointer">
+              <i class="fa-solid fa-table-cells"></i>
+              <span>Listo · Ver Planilla Oficial / PDF</span>
+              <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
