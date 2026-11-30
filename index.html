@@ -69,7 +69,7 @@
           if (typeof window.onCloudRecordsSnapshot === 'function') {
             window.onCloudRecordsSnapshot(liveRecords);
           }
-        }, (err) => {
+        }, () => {
           if (typeof window.updateCloudSyncBadge === 'function') window.updateCloudSyncBadge('error');
         });
 
@@ -712,64 +712,28 @@
           </ol>
           <pre id="gas-script-code" class="bg-slate-900 text-emerald-300 rounded-xl p-3 text-[11px] overflow-x-auto leading-relaxed select-all">function doGet(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (e && e.parameter && e.parameter.payload) {
-    return saveStateToSheets(ss, JSON.parse(e.parameter.payload));
+  var backupSheet = ss.getSheetByName('Respaldo_Sistema');
+  if (!backupSheet || backupSheet.getLastRow() < 2) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, empty: true }))
+      .setMimeType(ContentService.MimeType.JSON);
   }
-  var backupSheet = ss.getSheetByName('Respaldo_Sistema') || ss.insertSheet('Respaldo_Sistema');
-  var raw = backupSheet.getRange('A1').getValue();
-  var payload = raw ? JSON.parse(raw) : { records: [], planes: {}, fechasClases: {} };
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, state: payload }))
-    .setMimeType(ContentService.MimeType.JSON);
+  var rawJson = backupSheet.getRange(2, 2).getValue();
+  return ContentService.createTextOutput(rawJson).setMimeType(ContentService.MimeType.JSON);
 }
 
 function doPost(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var data = JSON.parse(e.postData.contents);
-  return saveStateToSheets(ss, data);
-}
-
-function saveStateToSheets(ss, data) {
-  var state = data.state || { records: [], planes: {}, fechasClases: {} };
-
   var backupSheet = ss.getSheetByName('Respaldo_Sistema') || ss.insertSheet('Respaldo_Sistema');
-  backupSheet.getRange('A1').setValue(JSON.stringify(state));
-  backupSheet.getRange('A2').setValue('Última actualización: ' + new Date().toLocaleString('es-AR'));
-
-  var sheet = ss.getSheetByName('Planillas_Docentes') || ss.insertSheet('Planillas_Docentes');
-  sheet.clearContents();
-  var headers = [
-    'Curso', 'Espacio / Laboratorio', 'Docente(s)', 'Estudiante', 'Planes / Contenidos Adeudados',
-    'Dic C1', 'Dic C2', 'Dic C3', 'Dic C4', 'Dic C5', 'Dic C6', '1er Cierre Dic',
-    'Feb C1', 'Feb C2', 'Feb C3', 'Feb C4', 'Feb C5', 'Feb C6', '2do Cierre Feb',
-    'CALIF. FINAL', 'Última Edición por'
-  ];
-  var rows = [headers];
-
-  (state.records || []).forEach(function(r) {
-    var enc = r.encuentros || {};
-    var dicCells = [1,2,3,4,5,6].map(function(c) {
-      var item = enc['DIC_' + c] || {};
-      return [item.asistencia, item.nota].filter(Boolean).join('/') || '';
-    });
-    var febCells = [1,2,3,4,5,6].map(function(c) {
-      var item = enc['FEB_' + c] || {};
-      return [item.asistencia, item.nota].filter(Boolean).join('/') || '';
-    });
-    var docs = Array.isArray(r.docentes) && r.docentes.length ? r.docentes.join(' / ') : (r.docente || '');
-    rows.push([
-      r.curso || '', r.espacio || '', docs, r.estudiante || '', r.contenidos || '',
-      dicCells[0], dicCells[1], dicCells[2], dicCells[3], dicCells[4], dicCells[5], r.cierreDic || '',
-      febCells[0], febCells[1], febCells[2], febCells[3], febCells[4], febCells[5], r.cierreFeb || '',
-      r.califFinal || '', data.updatedBy || ''
-    ]);
-  });
-
-  if (rows.length > 0) {
-    sheet.getRange(1, 1, rows.length, headers.length).setValues(rows);
-    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#d7f2f0');
-  }
-
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, count: rows.length - 1 }))
+  backupSheet.clear();
+  backupSheet.getRange(1, 1, 1, 2).setValues([['ACTUALIZADO', 'JSON_SISTEMA']]);
+  backupSheet.getRange(2, 1, 1, 2).setValues([[new Date(), JSON.stringify({
+    records: data.records || [],
+    planes: data.planes || {},
+    fechasClases: data.fechasClases || {},
+    rosters: data.rosters || {}
+  })]]);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, count: (data.records || []).length }))
     .setMimeType(ContentService.MimeType.JSON);
 }</pre>
         </div>
@@ -1441,12 +1405,31 @@ function saveStateToSheets(ss, data) {
       return enc;
     }
 
+    function normalizeRecord(r) {
+      if (!r || typeof r !== 'object') return null;
+      return {
+        ...r,
+        id: r.id || `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        curso: String(r.curso || '').trim().toUpperCase(),
+        espacio: String(r.espacio || r.materia || 'ESPACIO CURRICULAR').trim().toUpperCase(),
+        docente: String(r.docente || '').trim(),
+        docentes: Array.isArray(r.docentes) ? r.docentes.filter(Boolean) : (r.docente ? [r.docente] : []),
+        estudiante: String(r.estudiante || '').trim(),
+        contenidos: String(r.contenidos || (Array.isArray(r.adeuda) ? r.adeuda.join(' · ') : '') || '').trim(),
+        planesPendientes: r.planesPendientes || { 1: [], 2: [], 3: [], 4: [] },
+        encuentros: r.encuentros || createEmptyEncuentros(),
+        cierreDic: r.cierreDic || r.notaDic || '',
+        cierreFeb: r.cierreFeb || r.notaFeb || '',
+        califFinal: r.califFinal || ''
+      };
+    }
+
     function loadInitialState() {
       try {
         const saved = JSON.parse(localStorage.getItem(LOCAL_STATE_KEY) || 'null');
         if (saved && Array.isArray(saved.records)) {
           return {
-            records: saved.records || [],
+            records: saved.records.map(normalizeRecord).filter(Boolean),
             planes: saved.planes || {},
             fechasClases: saved.fechasClases || {}
           };
@@ -1479,7 +1462,7 @@ function saveStateToSheets(ss, data) {
     };
 
     window.onCloudRecordsSnapshot = function (liveRecords) {
-      appState.records = Array.isArray(liveRecords) ? liveRecords : [];
+      appState.records = Array.isArray(liveRecords) ? liveRecords.map(normalizeRecord).filter(Boolean) : [];
       persistLocalState();
       updateCloudSyncBadge('ok');
       populateFilters();
@@ -2067,13 +2050,15 @@ function saveStateToSheets(ss, data) {
 
       const map = new Map();
       scopeRecords.forEach(r => {
-        const key = `${r.curso}__${r.espacio}`;
+        const cursoSafe = String(r.curso || '').trim();
+        const espacioSafe = String(r.espacio || r.materia || 'ESPACIO').trim();
+        const key = `${cursoSafe}__${espacioSafe}`;
         if (!map.has(key)) {
-          map.set(key, { curso: r.curso, espacio: r.espacio, count: 0, docentes: new Set() });
+          map.set(key, { curso: cursoSafe, espacio: espacioSafe, count: 0, docentes: new Set() });
         }
         const entry = map.get(key);
         entry.count++;
-        getRecordDocentes(r).forEach(d => entry.docentes.add(d.split(',')[0]));
+        getRecordDocentes(r).forEach(d => entry.docentes.add(String(d || '').split(',')[0]));
       });
 
       const list = Array.from(map.values()).sort((a, b) => a.curso.localeCompare(b.curso, 'es') || a.espacio.localeCompare(b.espacio, 'es'));
@@ -2093,10 +2078,12 @@ function saveStateToSheets(ss, data) {
       }
 
       pillsEl.innerHTML = list.map(item => {
+        const safeCursoAttr = String(item.curso || '').replace(/'/g, "\\'");
+        const safeEspacioAttr = String(item.espacio || '').replace(/'/g, "\\'");
         const isActive = item.curso === selectedCurso && item.espacio === selectedEspacio;
         const docsLabel = Array.from(item.docentes).join(' / ');
         return `
-          <button type="button" onclick="selectComisionPill('${item.curso.replace(/'/g, "\\'")}', '${item.espacio.replace(/'/g, "\\'")}')"
+          <button type="button" onclick="selectComisionPill('${safeCursoAttr}', '${safeEspacioAttr}')"
             class="shrink-0 flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border text-left transition cursor-pointer ${
               isActive
                 ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
@@ -3521,7 +3508,7 @@ function saveStateToSheets(ss, data) {
               DOCENTES_EMAILS = { ...PRESET_DOCENTES_EMAILS, ...remoteState.docentesEmails };
             }
             const nextJson = JSON.stringify({
-              records: remoteState.records || [],
+              records: remoteState.records.map(normalizeRecord).filter(Boolean),
               planes: remoteState.planes || {},
               fechasClases: remoteState.fechasClases || {}
             });
